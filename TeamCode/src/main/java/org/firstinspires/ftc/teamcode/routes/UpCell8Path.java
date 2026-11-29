@@ -16,15 +16,17 @@ public class UpCell8Path {
     private final Pose point2Start = poseFactory.of(59.75, 20, 265);
     private final Pose point2 = poseFactory.of(30, 8.8, 180);
     private final Pose point3Start = poseFactory.of(30, 8.8, 180);
-    private final Pose point3 = poseFactory.of(10.5, 8.7, 180);
-    private final Pose point4Start = poseFactory.of(10.5, 8.7, 180);
-    private final Pose point4 = poseFactory.of(12, 9.5, 180);
-    private final Pose point5Start = poseFactory.of(12, 9.5, 180);
-    private final Pose point5 = poseFactory.of(59.75, 20, 265);
-    private final Pose point6Start = poseFactory.of(59.75, 20, 265);
-    private final Pose point6 = poseFactory.of(24, 34, 270);
-    private final Pose point7Start = poseFactory.of(24, 34, 270);
-    private final Pose point7 = poseFactory.of(13, 92, 270);
+    private final Pose point3 = poseFactory.of(30, 8.3, 180);
+    private final Pose point4Start = poseFactory.of(30, 8.3, 180);
+    private final Pose point4 = poseFactory.of(10.525422500927299, 8.3, 180);
+    private final Pose point5Start = poseFactory.of(10.525422500927299, 8.3, 180);
+    private final Pose point5 = poseFactory.of(12, 9.5, 180);
+    private final Pose point6Start = poseFactory.of(12, 9.5, 180);
+    private final Pose point6 = poseFactory.of(59.75, 20, 265);
+    private final Pose point7Start = poseFactory.of(59.75, 20, 265);
+    private final Pose point7 = poseFactory.of(24, 34, 270);
+    private final Pose point8Start = poseFactory.of(24, 34, 270);
+    private final Pose point8 = poseFactory.of(13, 92, 270);
 
     public Path path1() {
         return Paths.line(start, path1).linear(start, path1);
@@ -52,5 +54,9 @@ public class UpCell8Path {
 
     public Path path7() {
         return Paths.line(point7Start, point7).linear(point7Start, point7);
+    }
+
+    public Path path8() {
+        return Paths.line(point8Start, point8).linear(point8Start, point8);
     }
 }

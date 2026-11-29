@@ -16,21 +16,23 @@ public class UpCell8TransitPath {
     private final Pose point2Start = poseFactory.of(59.75, 20, 265);
     private final Pose point2 = poseFactory.of(30, 8.8, 180);
     private final Pose point3Start = poseFactory.of(30, 8.8, 180);
-    private final Pose point3 = poseFactory.of(10.5, 8.7, 180);
-    private final Pose point4Start = poseFactory.of(10.5, 8.7, 180);
-    private final Pose point4 = poseFactory.of(12, 9.5, 180);
-    private final Pose point5Start = poseFactory.of(12, 9.5, 180);
-    private final Pose point5 = poseFactory.of(59.75, 20, 265);
-    private final Pose point6Start = poseFactory.of(59.75, 20, 265);
-    private final Pose point6 = poseFactory.of(59, 102, 265);
-    private final Pose point7Start = poseFactory.of(59, 102, 265);
-    private final Pose point7 = poseFactory.of(53.25, 121.5, 90);
-    private final Pose point8Start = poseFactory.of(53.25, 121.5, 90);
-    private final Pose point8 = poseFactory.of(52, 115, 45);
-    private final Pose point9Start = poseFactory.of(52, 115, 45);
-    private final Pose point9 = poseFactory.of(31, 92, 45);
-    private final Pose point10Start = poseFactory.of(31, 92, 45);
-    private final Pose point10 = poseFactory.of(13, 92, 0);
+    private final Pose point3 = poseFactory.of(30, 8.3, 180);
+    private final Pose point4Start = poseFactory.of(30, 8.3, 180);
+    private final Pose point4 = poseFactory.of(10.5, 8.3, 180);
+    private final Pose point5Start = poseFactory.of(10.5, 8.3, 180);
+    private final Pose point5 = poseFactory.of(12, 9.5, 180);
+    private final Pose point6Start = poseFactory.of(12, 9.5, 180);
+    private final Pose point6 = poseFactory.of(59.75, 20, 265);
+    private final Pose point7Start = poseFactory.of(59.75, 20, 265);
+    private final Pose point7 = poseFactory.of(59, 102, 265);
+    private final Pose point8Start = poseFactory.of(59, 102, 265);
+    private final Pose point8 = poseFactory.of(53.25, 121.5, 90);
+    private final Pose point9Start = poseFactory.of(53.25, 121.5, 90);
+    private final Pose point9 = poseFactory.of(52, 115, 45);
+    private final Pose point10Start = poseFactory.of(52, 115, 45);
+    private final Pose point10 = poseFactory.of(31, 92, 45);
+    private final Pose point11Start = poseFactory.of(31, 92, 45);
+    private final Pose point11 = poseFactory.of(13, 92, 0);
 
     public Path path1() {
         return Paths.line(start, path1).linear(start, path1);
@@ -70,5 +72,9 @@ public class UpCell8TransitPath {
 
     public Path path10() {
         return Paths.line(point10Start, point10).linear(point10Start, point10);
+    }
+
+    public Path path11() {
+        return Paths.line(point11Start, point11).linear(point11Start, point11);
     }
 }
