@@ -44,20 +44,26 @@ import java.util.Locale;
  * Controls for Gamepad 2 (BUTTONS):
  *   Left Bumper:    Reverse intake (press to turn on or off)
  *   Right Bumper:   Intake (press to turn on or off)
- *   Right Trigger:  Shoot (hold): runs the shooter, and opens gate 1 once the shooter reaches
- *                   95% of the target speed or after 5 s held, whichever comes first. The gate
- *                   stays open until the trigger is released. Releasing the trigger stops the
- *                   shooter and closes the gate, even if it was warming up before the trigger
- *   Dpad Up/Down:  Increase / decrease the shooter setting chosen with B: the speed (50 RPM a
+ *   Right Trigger:  Shoot (hold): runs the shooter, and opens both gates, firing both shooters,
+ *                   at the first of: the shooter reaching the target speed, 250 ms after it
+ *                   first reaches 95% of it, or 3 s held (see ShotControl). The gates stay open
+ *                   until the trigger is released. Releasing the trigger stops the shooter and
+ *                   closes the gates, even if it was warming up before the trigger
+ *   Dpad Up/Down:   Increase / decrease the shooter setting chosen with B: the speed (50 RPM a
  *                   press, the default), or the speed control's P, I or F, for tuning them
  *   Dpad Right/Left: Increase / decrease the intake's power (0.05 a press), both directions,
- *                   taking effect at once if it's running. Ignored while Start is held (Start +
- *                   d-pad sets the telemetry level)
- *   A:
+ *                   taking effect at once if it's running
+ *   A + Dpad:       Hold A to have the d-pad move the gate servos instead, 0.01 a press, for
+ *                   finding the values to put in ShooterGates: right/left moves the pollen
+ *                   gate, up/down the nectar gate. A servo not yet sent a position goes to the
+ *                   middle (0.5) first. The "Gate Servos" telemetry line shows where each was
+ *                   sent
+ *   (The d-pad does none of these while Start is held: Start + d-pad sets the telemetry level)
+ *   A:              See A + Dpad
  *   B:              Choose which shooter setting d-pad up/down changes: speed, then P, I, F,
  *                   then speed again, a step a press. Ignored while Start is held
  *   Y:              Warm up the shooter (press to turn on or off): runs it at the target speed
- *                   with the gate closed, so a shot starts already up to speed. Ignored while
+ *                   with the gates closed, so a shot starts already up to speed. Ignored while
  *                   the right trigger or Start is held (Start + Y toggles the alliance)
  *
  * Either gamepad:
@@ -79,10 +85,12 @@ import java.util.Locale;
  *     pinpoint                         goBILDA Pinpoint odometry computer
  *   Optional:
  *     shooter1, shooter2               Shooter motors, always run together
- *     shooterGate1, shooterGate2       Shooter gate servos
+ *     shooterGatePollen,
+ *     shooterGateNectar                Shooter gate servos, one in front of each shooter
  *     intake                           Intake motor
  *     limelight                        Limelight 3A camera
- *     ledIndicator0, ledIndicator1     Indicator lights, configured as servos
+ *     indicatorLight1, indicatorLight2 Indicator lights, configured as servos
+ *     flowerPlower1, flowerPlower2     Flower plower servos (looked up only, not moved yet)
  *
  */
 
@@ -162,6 +170,7 @@ public class BiobuzzTeleop extends LinearOpMode {
             logLevel.update(gamepad1, gamepad2);
             hardware.updateHiveAim(redAlliance, heldAimShooter());
             drive();
+            useDpad();
             shoot();
             runIntake();
             updateTelemetry();
@@ -273,11 +282,9 @@ public class BiobuzzTeleop extends LinearOpMode {
 
     /**
      * The right trigger shoots while held (see ShotControl), and Y warms the shooter up between
-     * shots. D-pad up/down tunes the shooter setting chosen with B.
+     * shots. B chooses the shooter setting the d-pad tunes (see useDpad()).
      */
     private void shoot() {
-        boolean upPressed = gamepad2.dpadUpWasPressed();
-        boolean downPressed = gamepad2.dpadDownWasPressed();
         // Read every pass, so a press made with Start held is used up rather than counted later
         boolean settingPressed = gamepad2.bWasPressed();
         // toggleAlliance() already uses up yWasPressed(), so a Y press is caught here as the
@@ -291,9 +298,6 @@ public class BiobuzzTeleop extends LinearOpMode {
         if (settingPressed && !gamepad2.start) {
             ShooterSetting[] settings = ShooterSetting.values();
             shooterSetting = settings[(shooterSetting.ordinal() + 1) % settings.length];
-        }
-        if (upPressed || downPressed) {
-            tuneShooterSetting(upPressed, downPressed);
         }
         if (gamepad2.right_trigger > 0.25) {
             // Shooting ends warm-up, so letting go of the trigger stops the shooter
@@ -309,6 +313,48 @@ public class BiobuzzTeleop extends LinearOpMode {
         } else {
             hardware.shotControl.stop();
         }
+    }
+
+    /**
+     * Gamepad 2's d-pad: up/down tunes the shooter setting chosen with B and right/left the
+     * intake's power, or, while A is held, they move the gate servos instead. Each press is read
+     * here once, every pass, so a press made with Start held (Start + d-pad sets the telemetry
+     * level) is used up rather than counted later.
+     */
+    private void useDpad() {
+        boolean upPressed = gamepad2.dpadUpWasPressed();
+        boolean downPressed = gamepad2.dpadDownWasPressed();
+        boolean rightPressed = gamepad2.dpadRightWasPressed();
+        boolean leftPressed = gamepad2.dpadLeftWasPressed();
+        if (gamepad2.start) {
+            return;
+        }
+        if (gamepad2.a) {
+            moveGateServo(hardware.gates.pollen, rightPressed, leftPressed);
+            moveGateServo(hardware.gates.nectar, upPressed, downPressed);
+            return;
+        }
+        if ((upPressed || downPressed) && shooter.isPresent()) {
+            tuneShooterSetting(upPressed, downPressed);
+        }
+        if ((rightPressed || leftPressed) && intake.isPresent()) {
+            intakePower = Utils.tuneConstant(intakePower, rightPressed, leftPressed, 0.05, 1.0);
+            intake.setPower(intakePower);
+        }
+    }
+
+    /**
+     * Nudges a gate servo 0.01, sending it to the middle (0.5) first if it hasn't been sent a
+     * position yet.
+     */
+    private void moveGateServo(ShooterGates.Gate gate, boolean upPressed, boolean downPressed) {
+        if (!(upPressed || downPressed)) {
+            return;
+        }
+        double position = gate.getServoPosition();
+        gate.moveServoTo(Double.isNaN(position)
+                ? 0.5
+                : Utils.tuneConstant(position, upPressed, downPressed, 0.01, 1.0));
     }
 
     /** Nudges the shooter setting chosen with B up or down a step. */
@@ -333,21 +379,14 @@ public class BiobuzzTeleop extends LinearOpMode {
 
     /**
      * Each bumper turns its direction on with one press and off with the next; pressing one while
-     * the other direction is running switches straight over. D-pad right/left nudges the power,
-     * except while Start is held, since Start + d-pad left/right sets the telemetry level.
+     * the other direction is running switches straight over. The d-pad sets the power (see
+     * useDpad()).
      */
     private void runIntake() {
         boolean forwardPressed = gamepad2.rightBumperWasPressed();
         boolean reversePressed = gamepad2.leftBumperWasPressed();
-        boolean powerUpPressed = gamepad2.dpadRightWasPressed();
-        boolean powerDownPressed = gamepad2.dpadLeftWasPressed();
         if (!intake.isPresent()) {
             return;
-        }
-        if ((powerUpPressed || powerDownPressed) && !gamepad2.start) {
-            intakePower = Utils.tuneConstant(
-                    intakePower, powerUpPressed, powerDownPressed, 0.05, 1.0);
-            intake.setPower(intakePower);
         }
         Intake.State state = intake.getState();
         if (forwardPressed) {
@@ -403,15 +442,8 @@ public class BiobuzzTeleop extends LinearOpMode {
         } else {
             telemetry.addData("Shooter", "not found -- shooter controls disabled");
         }
-        ShooterGates.Gate gate1 = hardware.gates.gate1;
-        if (gate1.isPresent()) {
-            double position = gate1.getPosition();
-            telemetry.addData("Gate 1 Position", Double.isNaN(position)
-                    ? "not set"
-                    : String.format("%.2f (%s)", position, gate1.isOpen() ? "open" : "closed"));
-        } else {
-            telemetry.addData("Gate 1", "not found");
-        }
+        telemetry.addData("Gate Servos", "pollen at %s, nectar at %s (gamepad 2 A + d-pad to move)",
+                hardware.gates.pollen.describeServo(), hardware.gates.nectar.describeServo());
         addPoseTelemetry();
         addAimTelemetry();
 

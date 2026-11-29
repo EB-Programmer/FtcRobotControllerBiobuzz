@@ -40,9 +40,11 @@ Robot code for BIOBUZZ. Driving and autonomous paths use [Pedro Pathing](https:/
 | `leftFrontDrive`, `rightFrontDrive`, `leftRearDrive`, `rightRearDrive` | drive motors | yes |
 | `pinpoint` | goBILDA Pinpoint | yes |
 | `limelight` | Limelight 3A | no -- teleop auto-aim is disabled and route `waitForCellReady()` calls are skipped without it |
-| `shooter` | shooter motor | no -- teleop shooter controls are disabled without it |
+| `shooter1`, `shooter2` | shooter motors, on one shared flywheel axle and always run together | no -- teleop shooter controls are disabled without them |
+| `shooterGatePollen`, `shooterGateNectar` | shooter gate servos, one in front of each shooter | no -- a missing gate is skipped; a gate whose positions in `ShooterGates` aren't set never moves |
 | `intake` | intake motor | no -- intake controls and route intake actions do nothing without it |
-| `ledIndicator0`, `ledIndicator1` | RGB indicator lights, configured as servos | no -- each is green while tags aiming can use are in view, otherwise off; a missing one is skipped |
+| `indicatorLight1`, `indicatorLight2` | RGB indicator lights, configured as servos | no -- each is green while tags aiming can use are in view, otherwise off; a missing one is skipped |
+| `flowerPlower1`, `flowerPlower2` | flower plower servos, moving one appendage | no -- only looked up for the init screen; nothing moves them yet |
 
 ## Limelight pipeline settings
 

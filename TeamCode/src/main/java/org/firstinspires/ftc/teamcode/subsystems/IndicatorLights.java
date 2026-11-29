@@ -12,7 +12,7 @@ import java.util.List;
  * rest still work.
  */
 public class IndicatorLights {
-    private static final String[] HARDWARE_NAMES = {"ledIndicator0", "ledIndicator1"};
+    private static final String[] HARDWARE_NAMES = {"indicatorLight1", "indicatorLight2"};
     private static final double COLOR_OFF = 0.0;
     private static final double COLOR_GREEN = 0.5;
 

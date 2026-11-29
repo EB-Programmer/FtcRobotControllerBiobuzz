@@ -9,9 +9,9 @@ import org.firstinspires.ftc.teamcode.util.Utils;
 
 /**
  * The robot's hardware, set up the same way for every match OpMode, along with the telemetry that
- * reports during init what was found. The shooter, shooter gates, intake, Limelight, and indicator
- * lights are optional, so a missing one doesn't stop an OpMode from starting; the init telemetry
- * is how the driver finds out.
+ * reports during init what was found. The shooter, shooter gates, intake, Limelight, indicator
+ * lights, and flower plower are optional, so a missing one doesn't stop an OpMode from starting;
+ * the init telemetry is how the driver finds out.
  */
 public class RobotHardware {
     public final Follower follower;
@@ -22,6 +22,7 @@ public class RobotHardware {
     public final Intake intake;
     public final HiveAim hiveAim;
     public final IndicatorLights lights;
+    public final FlowerPlower flowerPlower;
 
     /**
      * Sets up all the hardware and starts the Limelight, so it's already sending results at Start
@@ -33,11 +34,12 @@ public class RobotHardware {
         followerTelemetry = new FollowerTelemetry(follower, telemetry);
         shooter = new Shooter(hardwareMap);
         gates = new ShooterGates(hardwareMap);
-        shotControl = new ShotControl(shooter, gates.gate1);
+        shotControl = new ShotControl(shooter, gates);
         intake = new Intake(hardwareMap);
         hiveAim = new HiveAim(hardwareMap, follower, poseOnField);
         hiveAim.start();
         lights = new IndicatorLights(hardwareMap);
+        flowerPlower = new FlowerPlower(hardwareMap);
     }
 
     /**
@@ -68,5 +70,6 @@ public class RobotHardware {
         telemetry.addData(Utils.column("Limelight"), hiveAim.hasCamera()
                 ? "found" : "not found -- no camera aiming or CELL-ready wait");
         telemetry.addData(Utils.column("Lights"), lights.describeFound());
+        telemetry.addData(Utils.column("Flower Plower"), flowerPlower.describeFound());
     }
 }
