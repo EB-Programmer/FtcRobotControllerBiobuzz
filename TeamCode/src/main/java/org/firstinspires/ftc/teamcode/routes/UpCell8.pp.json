@@ -1,6 +1,6 @@
 {
   "version": "2.0.0",
-  "timestamp": "2026-11-03T05:03:29.344Z",
+  "timestamp": "2026-11-25T00:27:09.125Z",
   "startPoint": {
     "x": 58.7,
     "y": 9,
@@ -41,7 +41,7 @@
       "kind": "atomic",
       "endPoint": {
         "x": 30,
-        "y": 9.5
+        "y": 8.8
       },
       "controlPoints": [],
       "heading": {
@@ -78,7 +78,7 @@
       "kind": "atomic",
       "endPoint": {
         "x": 10.5,
-        "y": 9.5
+        "y": 8.7
       },
       "controlPoints": [],
       "heading": {
@@ -104,8 +104,15 @@
       }
     },
     {
-      "kind": "atomic",
       "id": "line-mw08039v-vduvje",
+      "color": "#76b7b2",
+      "name": "",
+      "locked": false,
+      "waitBeforeMs": 0,
+      "waitAfterMs": 0,
+      "waitBeforeName": "",
+      "waitAfterName": "",
+      "kind": "atomic",
       "endPoint": {
         "x": 12,
         "y": 9.5
@@ -131,13 +138,7 @@
             }
           ]
         }
-      },
-      "color": "#76b7b2",
-      "locked": false,
-      "waitBeforeMs": 0,
-      "waitAfterMs": 0,
-      "waitBeforeName": "",
-      "waitAfterName": ""
+      }
     },
     {
       "id": "line-mvsixvya-5ev8rl",

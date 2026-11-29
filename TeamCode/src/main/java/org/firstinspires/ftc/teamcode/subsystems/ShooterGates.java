@@ -49,8 +49,8 @@ public class ShooterGates {
     /** One gate's servo. Without the servo configured, every method quietly does nothing. */
     public static class Gate {
         private final Servo servo;
-        private double closedPosition;
-        private double openPosition;
+        private final double closedPosition;
+        private final double openPosition;
         private boolean open = false;
 
         private Gate(HardwareMap hardwareMap, String hardwareName,
@@ -77,20 +77,6 @@ public class ShooterGates {
         /** The position for the state the gate is in, open or closed; NaN if not set. */
         public double getPosition() {
             return open ? openPosition : closedPosition;
-        }
-
-        /**
-         * Changes the position for the state the gate is in, open or closed, and moves the servo
-         * there, for finding the values to put in the constants. The change lasts until the
-         * OpMode ends.
-         */
-        public void setPosition(double position) {
-            if (open) {
-                openPosition = position;
-            } else {
-                closedPosition = position;
-            }
-            moveServo();
         }
 
         public void open() {

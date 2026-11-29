@@ -21,6 +21,7 @@ import org.firstinspires.ftc.teamcode.util.MatchSettings;
 import org.firstinspires.ftc.teamcode.util.Utils;
 
 import java.util.List;
+import java.util.Locale;
 
 /*
  * Controls for Gamepad 1 (DRIVER):
@@ -49,10 +50,9 @@ import java.util.List;
  *                   shooter and closes the gate, even if it was warming up before the trigger
  *   Dpad Up/Down:  Increase / decrease the shooter setting chosen with B: the speed (50 RPM a
  *                   press, the default), or the speed control's P, I or F, for tuning them
- *   Dpad Right/Left: Increase / decrease gate 1's position, for finding the values to put in
- *                   ShooterGates. The first press moves it to the middle (0.5) if the position
- *                   isn't set yet. Ignored while Start is held (Start + d-pad sets the
- *                   telemetry level)
+ *   Dpad Right/Left: Increase / decrease the intake's power (0.05 a press), both directions,
+ *                   taking effect at once if it's running. Ignored while Start is held (Start +
+ *                   d-pad sets the telemetry level)
  *   A:
  *   B:              Choose which shooter setting d-pad up/down changes: speed, then P, I, F,
  *                   then speed again, a step a press. Ignored while Start is held
@@ -98,6 +98,9 @@ public class BiobuzzTeleop extends LinearOpMode {
     // tuned values only last until the robot app restarts, so copy them into Shooter.VELOCITY_PIDF.
     private static final PIDFCoefficients shooterPidf =
             new PIDFCoefficients(Shooter.VELOCITY_PIDF);
+    // The intake's power, tuned with the d-pad. Static like shooterRpm; auton always uses
+    // Intake.DEFAULT_POWER, so copy a tuned value there.
+    private static double intakePower = Intake.DEFAULT_POWER;
 
     /** The shooter settings d-pad up/down can change, in the order B steps through them. */
     private enum ShooterSetting { SPEED, P, I, F }
@@ -160,7 +163,6 @@ public class BiobuzzTeleop extends LinearOpMode {
             hardware.updateHiveAim(redAlliance, heldAimShooter());
             drive();
             shoot();
-            tuneGate();
             runIntake();
             updateTelemetry();
         }
@@ -175,6 +177,7 @@ public class BiobuzzTeleop extends LinearOpMode {
         shooter = hardware.shooter;
         shooter.setVelocityPidf(shooterPidf);
         intake = hardware.intake;
+        intake.setPower(intakePower);
         hiveAim = hardware.hiveAim;
         drivetrain = (Mecanum) follower.getDrivetrain();
         takeMatchSettings();
@@ -316,7 +319,7 @@ public class BiobuzzTeleop extends LinearOpMode {
                         shooterRpm, upPressed, downPressed, 50, Shooter.MAX_RPM);
                 return;
             case P:
-                shooterPidf.p = Utils.tuneConstant(shooterPidf.p, upPressed, downPressed, 1, 100);
+                shooterPidf.p = Utils.tuneConstant(shooterPidf.p, upPressed, downPressed, 5, 200);
                 break;
             case I:
                 shooterPidf.i = Utils.tuneConstant(shooterPidf.i, upPressed, downPressed, 0.05, 5);
@@ -329,31 +332,22 @@ public class BiobuzzTeleop extends LinearOpMode {
     }
 
     /**
-     * The d-pad's right and left nudge gate 1's position, for the state it's in. Skipped while
-     * Start is held, since Start + d-pad left/right sets the telemetry level.
-     */
-    private void tuneGate() {
-        boolean upPressed = gamepad2.dpadRightWasPressed();
-        boolean downPressed = gamepad2.dpadLeftWasPressed();
-        ShooterGates.Gate gate = hardware.gates.gate1;
-        if (!gate.isPresent() || gamepad2.start || !(upPressed || downPressed)) {
-            return;
-        }
-        double position = gate.getPosition();
-        gate.setPosition(Double.isNaN(position)
-                ? 0.5
-                : Utils.tuneConstant(position, upPressed, downPressed, 0.01, 1.0));
-    }
-
-    /**
      * Each bumper turns its direction on with one press and off with the next; pressing one while
-     * the other direction is running switches straight over.
+     * the other direction is running switches straight over. D-pad right/left nudges the power,
+     * except while Start is held, since Start + d-pad left/right sets the telemetry level.
      */
     private void runIntake() {
         boolean forwardPressed = gamepad2.rightBumperWasPressed();
         boolean reversePressed = gamepad2.leftBumperWasPressed();
+        boolean powerUpPressed = gamepad2.dpadRightWasPressed();
+        boolean powerDownPressed = gamepad2.dpadLeftWasPressed();
         if (!intake.isPresent()) {
             return;
+        }
+        if ((powerUpPressed || powerDownPressed) && !gamepad2.start) {
+            intakePower = Utils.tuneConstant(
+                    intakePower, powerUpPressed, powerDownPressed, 0.05, 1.0);
+            intake.setPower(intakePower);
         }
         Intake.State state = intake.getState();
         if (forwardPressed) {
@@ -385,7 +379,10 @@ public class BiobuzzTeleop extends LinearOpMode {
 
     private void updateTelemetry() {
         telemetry.addData("Fast Drive Mode", fastDriveMode);
-        if (!intake.isPresent()) {
+        if (intake.isPresent()) {
+            telemetry.addData("Intake", "%s, power %.2f (gamepad 2 d-pad right/left)",
+                    intake.getState().name().toLowerCase(Locale.US), intakePower);
+        } else {
             telemetry.addData("Intake", "not found -- intake controls disabled");
         }
         if (shooter.isPresent()) {
@@ -410,10 +407,10 @@ public class BiobuzzTeleop extends LinearOpMode {
         if (gate1.isPresent()) {
             double position = gate1.getPosition();
             telemetry.addData("Gate 1 Position", Double.isNaN(position)
-                    ? "not set (d-pad right/left to move)"
+                    ? "not set"
                     : String.format("%.2f (%s)", position, gate1.isOpen() ? "open" : "closed"));
         } else {
-            telemetry.addData("Gate 1", "not found -- gate tuning disabled");
+            telemetry.addData("Gate 1", "not found");
         }
         addPoseTelemetry();
         addAimTelemetry();

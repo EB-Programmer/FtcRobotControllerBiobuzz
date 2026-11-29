@@ -34,6 +34,11 @@ public class PoseHistory {
         }
     }
 
+    /** Forgets every recorded pose, e.g. after the pose is reset to a new one. */
+    public void clear() {
+        entries.clear();
+    }
+
     /**
      * The most recent pose recorded at or before timeMillis (a System.currentTimeMillis() time),
      * or the oldest one kept if timeMillis is earlier than all of them. Null if nothing has been

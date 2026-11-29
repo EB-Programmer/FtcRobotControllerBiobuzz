@@ -9,12 +9,14 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
  */
 public class Intake {
     public static final String HARDWARE_NAME = "intake";
-    private static final double POWER = 1.0;
+    // Motor power while running, either way; teleop can change it with setPower()
+    public static final double DEFAULT_POWER = 0.7;
 
     public enum State { OFF, FORWARD, REVERSE }
 
     private final DcMotor motor;
     private State state = State.OFF;
+    private double power = DEFAULT_POWER;
 
     public Intake(HardwareMap hardwareMap) {
         motor = hardwareMap.tryGet(DcMotor.class, HARDWARE_NAME);
@@ -34,14 +36,24 @@ public class Intake {
         return state;
     }
 
+    public double getPower() {
+        return power;
+    }
+
+    /** Sets the power used while running, from 0 to 1, taking effect at once if it's running. */
+    public void setPower(double newPower) {
+        power = newPower;
+        set(state);
+    }
+
     public void set(State newState) {
         state = newState;
         if (motor == null) {
             return;
         }
         switch (newState) {
-            case FORWARD: motor.setPower(POWER); break;
-            case REVERSE: motor.setPower(-POWER); break;
+            case FORWARD: motor.setPower(power); break;
+            case REVERSE: motor.setPower(-power); break;
             default: motor.setPower(0); break;
         }
     }

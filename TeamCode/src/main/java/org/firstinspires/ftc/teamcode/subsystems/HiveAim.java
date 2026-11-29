@@ -152,6 +152,17 @@ public class HiveAim {
     }
 
     /**
+     * Forgets what's tied to the robot's previous pose -- the remembered HIVE, and the recent
+     * poses camera frames are matched to -- after the follower's pose is set to a new one, so
+     * the HIVE is worked out again from the next frame.
+     */
+    public void forgetPose() {
+        memory.clear();
+        poseHistory.clear();
+        lastResultMillis = -1;  // so the current frame is re-read against the new pose
+    }
+
+    /**
      * Re-reads the Limelight's latest result, picks out the up CELL's tags from our alliance's
      * tags, and updates the remembered HIVE position from it. aimShooter is the shooter the driver
      * is holding the aim button for, or null when none is held. Call once per loop, in a loop that

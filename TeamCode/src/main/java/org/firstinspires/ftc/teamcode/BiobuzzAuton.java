@@ -183,7 +183,11 @@ public class BiobuzzAuton extends LinearOpMode {
         routeActions = new RouteActions(this::opModeIsActive, this::holdLoop,
                 this::holdHeadingErrorDeg, autonTimer, intake, hiveAim, hardware.shotControl);
 
+        // Set again now, not just when the route was chosen: the robot is often moved into place
+        // after INIT, and odometry follows it while the menu runs
         Pose startPose = pathSequence.get(0).getPose(0);
+        follower.setPose(startPose);
+        hiveAim.forgetPose();
         follower.holdPoint(startPose);
         String startResult = runActions("start", startPose, () -> route.atStart(routeActions));
         if (!startResult.isEmpty()) {
