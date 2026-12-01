@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode;
 
 import com.pedropathing.follower.Follower;
+import com.pedropathing.ftc.drivetrains.Mecanum;
 import com.pedropathing.geometry.Pose;
 import com.pedropathing.paths.Path;
 import com.pedropathing.paths.PathChain;
@@ -48,6 +49,19 @@ public class BiobuzzAuton extends LinearOpMode {
             new UpCell8Route(),
             new UpCell8TransitRoute(),
     };
+
+    // RouteActions.jostle(): wheel power and how long each of its two strafes lasts
+    private static final double JOSTLE_POWER = 1.0;
+    private static final long JOSTLE_STRAFE_MILLIS = 100;
+    // The line down the middle of the field, between the alliances' sides, which the jostle
+    // strafes away from first. In the red alliance's coordinates, like the paths: on either
+    // alliance, our side is x below it.
+    private static final double FIELD_MID_LINE_X = 141.5 / 2;
+
+    // How far another route's next path can start from where the robot's path ended and still be
+    // switched to (see switchRoute())
+    private static final double ROUTE_SWITCH_MAX_OFF_IN = 0.5;
+    private static final double ROUTE_SWITCH_MAX_OFF_DEG = 1.0;
 
     /**
      * The init menu's choices for top drive power while following paths. The first is the default;
@@ -181,7 +195,8 @@ public class BiobuzzAuton extends LinearOpMode {
             return results;
         }
         routeActions = new RouteActions(this::opModeIsActive, this::holdLoop,
-                this::holdHeadingErrorDeg, autonTimer, intake, hiveAim, hardware.shotControl);
+                this::holdHeadingErrorDeg, autonTimer, intake, hiveAim, hardware.shotControl,
+                this::jostle);
 
         // Set again now, not just when the route was chosen: the robot is often moved into place
         // after INIT, and odometry follows it while the menu runs
@@ -205,9 +220,49 @@ public class BiobuzzAuton extends LinearOpMode {
             String actionResult = runActions("after path " + pathNumber, endPose,
                     () -> route.afterPath(pathNumber, routeActions));
             results.add(actionResult.isEmpty() ? result : result + "; then " + actionResult);
+            Route switchTo = routeActions.takeRouteSwitch();
+            if (switchTo != null) {
+                results.add(switchRoute(switchTo, i));
+            }
         }
         follower.breakFollowing();
         return results;
+    }
+
+    /**
+     * Carries on with next's paths and actions after the path at pathIndex (see
+     * RouteActions.switchToRoute()), if next's following path starts where that one ended. Returns
+     * a summary line saying whether it switched.
+     */
+    private String switchRoute(Route next, int pathIndex) {
+        int nextPathNumber = pathIndex + 2;
+        String nextName = next.getName();
+        List<Path> nextPaths;
+        try {
+            nextPaths = next.buildPaths();
+        } catch (RuntimeException e) {
+            return "Didn't switch to " + nextName + ": " + e.getMessage();
+        }
+        if (nextPaths.size() < nextPathNumber) {
+            return String.format(Locale.US, "Didn't switch to %s: it has no path %d",
+                    nextName, nextPathNumber);
+        }
+        Pose here = pathSequence.get(pathIndex).getPose(1);
+        Pose nextStart = nextPaths.get(pathIndex + 1).getPose(0);
+        double headingOffDeg = Math.toDegrees(Math.abs(Math.atan2(
+                Math.sin(nextStart.getHeading() - here.getHeading()),
+                Math.cos(nextStart.getHeading() - here.getHeading()))));
+        if (here.distanceFrom(nextStart) > ROUTE_SWITCH_MAX_OFF_IN
+                || headingOffDeg > ROUTE_SWITCH_MAX_OFF_DEG) {
+            return String.format(Locale.US,
+                    "Didn't switch to %s: its path %d starts at %s, not here (%s)", nextName,
+                    nextPathNumber, FollowerTelemetry.describePose(nextStart),
+                    FollowerTelemetry.describePose(here));
+        }
+        route = next;
+        pathSequence = nextPaths;
+        routeName = routeName + ", then " + nextName;
+        return String.format(Locale.US, "Switched to %s from path %d", nextName, nextPathNumber);
     }
 
     /** Follows one path until it ends, with live telemetry, and returns its summary line. */
@@ -240,6 +295,38 @@ public class BiobuzzAuton extends LinearOpMode {
         this.holdPose = holdPose;
         loopTimer.reset();
         return routeActions.run(actions);
+    }
+
+    /**
+     * Strafes hard one way and then back the other, JOSTLE_STRAFE_MILLIS each, by setting the
+     * wheel powers directly, and stops the wheels; see RouteActions.jostle(). The first strafe is
+     * the one away from FIELD_MID_LINE_X, so the robot never starts by moving toward the other
+     * alliance's side. The follower isn't updated meanwhile, so it doesn't fight the strafe, and
+     * goes back to holding position at the next holdLoop().
+     */
+    private void jostle() {
+        Mecanum drivetrain = (Mecanum) follower.getDrivetrain();
+        double p = JOSTLE_POWER;
+        // Wheel powers in the drivetrain's motor order: left front, left rear, right front, right
+        // rear, each positive driving its wheel forward
+        double[] left = {-p, p, p, -p};
+        double[] right = {p, -p, -p, p};
+        // The robot's left points along heading + 90°, whose field x is -sin(heading)
+        Pose pose = follower.getPose();
+        double leftTowardMidLine =
+                -Math.sin(pose.getHeading()) * Math.signum(FIELD_MID_LINE_X - pose.getX());
+        boolean leftFirst = leftTowardMidLine <= 0;
+        runWheelsFor(drivetrain, leftFirst ? left : right, JOSTLE_STRAFE_MILLIS);
+        runWheelsFor(drivetrain, leftFirst ? right : left, JOSTLE_STRAFE_MILLIS);
+        drivetrain.runDrive(new double[]{0, 0, 0, 0});
+    }
+
+    private void runWheelsFor(Mecanum drivetrain, double[] powers, long milliseconds) {
+        drivetrain.runDrive(powers);
+        ElapsedTime timer = new ElapsedTime();
+        while (opModeIsActive() && timer.milliseconds() < milliseconds) {
+            idle();
+        }
     }
 
     /** Degrees from the robot's heading to holdPose's, in (-180, 180]. */

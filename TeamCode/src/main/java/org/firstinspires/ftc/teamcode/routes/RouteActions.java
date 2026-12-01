@@ -30,10 +30,14 @@ public class RouteActions {
     private static final double HEADING_NEAR_DEG = 5.0;
     // Shooter speed for shoot()
     private static final double SHOOT_RPM = 3850;
-    // How long shoot() keeps the shooter running once the gates open
-    private static final long SHOOT_AFTER_OPEN_MILLIS = 3000;
+    // How long each of shoot()'s two bursts keeps the gates open
+    private static final long SHOOT_BURST_MILLIS = 2000;
+    // About how long shoot()'s jostle and the gates reopening take between its bursts
+    private static final double SHOOT_JOSTLE_SECONDS = 0.5;
     // shoot() stops here on the auton clock, wherever it's got to
     private static final double SHOOT_CUTOFF_SECONDS = 26;
+    // How long shootIfTagsInView() keeps looking for tags before skipping the shot
+    private static final long TAG_LOOK_MILLIS = 500;
 
     private final BooleanSupplier isActive;
     private final HoldLoop holdLoop;
@@ -42,16 +46,21 @@ public class RouteActions {
     private final Intake intake;
     private final HiveAim hiveAim;
     private final ShotControl shotControl;
+    private final Runnable jostleDrive;
     private final List<String> notes = new ArrayList<>();
+    // The route switchToRoute() asked to carry on with, until BiobuzzAuton takes it
+    private Route routeSwitch = null;
 
     /**
      * holdHeadingErrorDeg is how many degrees the robot's heading is from the one it's holding;
      * autonTimer is the auton's clock, started when the route starts; hiveAim must be updated by
-     * the hold loop, so it reflects what the camera sees while actions wait.
+     * the hold loop, so it reflects what the camera sees while actions wait; jostleDrive strafes
+     * the robot hard to one side and back, briefly, and returns with the wheels stopped.
      */
     public RouteActions(BooleanSupplier isActive, HoldLoop holdLoop,
                         DoubleSupplier holdHeadingErrorDeg, ElapsedTime autonTimer,
-                        Intake intake, HiveAim hiveAim, ShotControl shotControl) {
+                        Intake intake, HiveAim hiveAim, ShotControl shotControl,
+                        Runnable jostleDrive) {
         this.isActive = isActive;
         this.holdLoop = holdLoop;
         this.holdHeadingErrorDeg = holdHeadingErrorDeg;
@@ -59,6 +68,7 @@ public class RouteActions {
         this.intake = intake;
         this.hiveAim = hiveAim;
         this.shotControl = shotControl;
+        this.jostleDrive = jostleDrive;
     }
 
     /**
@@ -95,36 +105,115 @@ public class RouteActions {
     }
 
     /**
-     * Shoots, holding position meanwhile: runs the shooter at SHOOT_RPM, opens both gates once it's
-     * up to speed (see ShotControl), keeps the shooter running SHOOT_AFTER_OPEN_MILLIS more, then
-     * stops the shooter and closes the gates. Stops early once the auton clock reaches
+     * Shoots in two bursts, holding position meanwhile, with a jostle in between to shake loose
+     * any balls stuck on the way to the shooter:
+     * <ol>
+     *   <li>runs the shooter at SHOOT_RPM, opens both gates once it's up to speed (see
+     *       ShotControl), and keeps them open SHOOT_BURST_MILLIS;</li>
+     *   <li>stops the shooter and closes the gates, and jostles (see jostle());</li>
+     *   <li>starts the shooter again -- still close to speed, so the gates reopen soon after --
+     *       and shoots another SHOOT_BURST_MILLIS;</li>
+     *   <li>stops the shooter and closes the gates.</li>
+     * </ol>
+     * If, after the first burst, there isn't time before SHOOT_CUTOFF_SECONDS for the jostle and a
+     * full second burst, it skips the jostle and keeps the gates open until the cutoff instead,
+     * so a late shot spends its time shooting. Stops early once the auton clock reaches
      * SHOOT_CUTOFF_SECONDS, and returns right away if it's already past it. Being cut off, and
      * gates opened by ShotControl's spin-up timeout rather than by the shooter's speed, are noted
      * in the end-of-run summary.
      */
     public void shoot() {
         try {
-            while (canKeepShooting() && !shotControl.isGateOpen()) {
-                shotControl.update(true, SHOOT_RPM);
-                holdLoop.run(String.format(Locale.US, "shoot: spinning up, %.1fs",
-                        shotControl.secondsShooting()));
+            if (!shootBurst("shoot 1")) {
+                return;
             }
-            if (shotControl.isGateOpen() && shotControl.openedOnTimeout()) {
-                notes.add("gates opened on spin-up timeout, not shooter speed");
+            double secondsLeft = SHOOT_CUTOFF_SECONDS - autonTimer.seconds();
+            if (secondsLeft < SHOOT_JOSTLE_SECONDS + SHOOT_BURST_MILLIS / 1000.0) {
+                notes.add(String.format(Locale.US,
+                        "no time to jostle: kept shooting to the %.0fs cutoff",
+                        SHOOT_CUTOFF_SECONDS));
+                while (canKeepShooting()) {
+                    shotControl.update(true, SHOOT_RPM);
+                    holdLoop.run("shoot 1: gates open, until the cutoff");
+                }
+                return;
             }
-            ElapsedTime timer = new ElapsedTime();
-            while (canKeepShooting() && timer.milliseconds() < SHOOT_AFTER_OPEN_MILLIS) {
-                shotControl.update(true, SHOOT_RPM);
-                holdLoop.run("shoot: gates open");
+            shotControl.stop();
+            if (!canKeepShooting()) {
+                return;
             }
-            if (isActive.getAsBoolean() && timer.milliseconds() < SHOOT_AFTER_OPEN_MILLIS) {
-                notes.add(String.format(Locale.US, "shoot cut off at %.0fs%s",
-                        SHOOT_CUTOFF_SECONDS,
-                        shotControl.isGateOpen() ? "" : " before the gates opened"));
-            }
+            jostle();
+            shootBurst("shoot 2");
         } finally {
             shotControl.stop();
         }
+    }
+
+    /**
+     * One burst of shoot(): spins up, opens the gates, and keeps them open SHOOT_BURST_MILLIS.
+     * Returns whether it ran its full time, rather than being cut off or stopped.
+     */
+    private boolean shootBurst(String name) {
+        while (canKeepShooting() && !shotControl.isGateOpen()) {
+            shotControl.update(true, SHOOT_RPM);
+            holdLoop.run(String.format(Locale.US, "%s: spinning up, %.1fs",
+                    name, shotControl.secondsShooting()));
+        }
+        if (shotControl.isGateOpen() && shotControl.openedOnTimeout()) {
+            notes.add(name + ": gates opened on spin-up timeout, not shooter speed");
+        }
+        ElapsedTime timer = new ElapsedTime();
+        while (canKeepShooting() && timer.milliseconds() < SHOOT_BURST_MILLIS) {
+            shotControl.update(true, SHOOT_RPM);
+            holdLoop.run(name + ": gates open");
+        }
+        boolean finished = timer.milliseconds() >= SHOOT_BURST_MILLIS;
+        if (isActive.getAsBoolean() && !finished) {
+            notes.add(String.format(Locale.US, "%s cut off at %.0fs%s", name,
+                    SHOOT_CUTOFF_SECONDS,
+                    shotControl.isGateOpen() ? "" : " before the gates opened"));
+        }
+        return finished;
+    }
+
+    /**
+     * Strafes the robot hard to one side and back, very briefly -- away from the field's
+     * mid-line first -- to shake loose balls stuck on the way to the shooter, then goes back to
+     * holding position, which pulls it back to where it was. The strafe drives the wheels
+     * directly, so for that moment nothing holds position or updates the telemetry.
+     */
+    public void jostle() {
+        if (isActive.getAsBoolean()) {
+            jostleDrive.run();
+        }
+    }
+
+    /**
+     * Shoots (see shoot()) only if our alliance's upright HIVE tags are in view -- the same ones
+     * that turn the lights green (HiveAim.hasTarget()). If none are in view, holds position and
+     * keeps looking, every loop, for up to TAG_LOOK_MILLIS, shooting as soon as they appear;
+     * still none by then, and it skips the shot and stops the shooter, noting the skip in the
+     * end-of-run summary. Without a Limelight there's nothing to
+     * look with, so it shoots anyway, and notes that. Returns whether it shot.
+     */
+    public boolean shootIfTagsInView() {
+        if (!hiveAim.hasCamera()) {
+            notes.add("no Limelight, shot without looking for tags");
+            shoot();
+            return true;
+        }
+        ElapsedTime timer = new ElapsedTime();
+        while (isActive.getAsBoolean() && !hiveAim.hasTarget()
+                && timer.milliseconds() < TAG_LOOK_MILLIS) {
+            holdLoop.run("look for tags");
+        }
+        if (!hiveAim.hasTarget()) {
+            notes.add("skipped shot: no tags in view");
+            shotControl.stop();
+            return false;
+        }
+        shoot();
+        return true;
     }
 
     private boolean canKeepShooting() {
@@ -134,6 +223,25 @@ public class RouteActions {
     /** Seconds on the auton clock, which starts when the route starts. */
     public double autonSeconds() {
         return autonTimer.seconds();
+    }
+
+    /**
+     * Has the auton carry on with other's paths and afterPath() actions instead of this route's,
+     * from the next path number on: called after path 6, it next drives other's path 7, then runs
+     * other's afterPath(7), and so on to other's last path. Takes effect once the current
+     * afterPath() actions finish. other's next path has to start where the robot is -- where the
+     * path just driven ends -- or BiobuzzAuton doesn't switch, and says why in the end-of-run
+     * summary.
+     */
+    public void switchToRoute(Route other) {
+        routeSwitch = other;
+    }
+
+    /** The route switchToRoute() asked for, handed over once; null if none. */
+    public Route takeRouteSwitch() {
+        Route other = routeSwitch;
+        routeSwitch = null;
+        return other;
     }
 
     /**
