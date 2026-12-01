@@ -24,63 +24,36 @@ import java.util.Locale;
 
 /*
  * Controls for Gamepad 1 (DRIVER):
- *   Left Stick:     Move forward & backward, strafe left & right. In driver's view drive,
- *                   moves relative to the driver standing at the red side of the field instead:
- *                   up drives away from the driver, left drives to the driver's left
- *   Left Trigger:   Turn counterclockwise
- *   Right Trigger:  Turn clockwise
- *   Start + Left Trigger: Toggle driver's view drive (hold Start, then pull the trigger). The
- *                   triggers don't turn while Start is held. Knows which way is away from the
- *                   driver from the robot's pose (see below), so without EB Auton first, the
- *                   robot needs to start at the UpCell start pose
- *   A:              Fast Drive Mode
- *   B:              Slow Drive Mode
- *   Y:              Auto-aim the pollen shooter at the HIVE (hold). Overrides turning with the
- *                   triggers. Ignored while Start is held (Start + Y toggles the alliance)
- *   X:              Auto-aim the nectar shooter at the HIVE (hold), the same way. Holding X and
- *                   Y together aims neither
+ *   Left Stick:           Move forward & backward, strafe left & right.
+ *                         In driver POV, moves relative to the driver standing position.
+ *   Left Trigger:         Turn counterclockwise
+ *   Right Trigger:        Turn clockwise
+ *   Start + Left Trigger: Toggle robot POV drive (default) and driver POV drive.
+ *   A:                    Fast Drive Mode
+ *   B:                    Slow Drive Mode
+ *   X:                    Auto-aim the nectar shooter (hold)
+ *   Y:                    Auto-aim the pollen shooter (hold)
  *
  * Controls for Gamepad 2 (BUTTONS):
- *   Left Bumper:    Reverse intake (press to turn on or off)
- *   Right Bumper:   Intake (press to turn on or off)
- *   Right Trigger:  Shoot (hold): runs the shooter, and opens both gates, firing both shooters,
- *                   at the first of: the shooter reaching the target speed, 250 ms after it
- *                   first reaches 95% of it, or 3 s held (see ShotControl). The gates stay open
- *                   until the trigger is released. Releasing the trigger stops the shooter and
- *                   closes the gates, even if it was warming up before the trigger
- *   Dpad Up/Down:   Increase / decrease the shooter setting chosen with B: the speed (50 RPM a
- *                   press, the default), or the speed control's P, I or F, for tuning them
- *   Dpad Right/Left: Increase / decrease the intake's power (0.05 a press), both directions,
- *                   taking effect at once if it's running
- *   A + Dpad:       Hold A to have the d-pad move the gate servos instead, 0.001 a press, for
- *                   finding the values to put in ShooterGates: right/left moves the pollen
- *                   gate, up/down the nectar gate. A servo not yet sent a position goes to the
- *                   middle (0.5) first. The "Gate Servos" telemetry line shows where each was
- *                   sent
- *   Left Trigger + Dpad: Hold the left trigger to have the d-pad move the flower plower's
- *                   servos instead, one at a time, the same way: up/down moves flowerPlower1,
- *                   right/left flowerPlower2. The "Flower Plower" telemetry line shows where each
- *                   was sent; a nudged servo stays there until X is next pressed or released
- *   (The d-pad does none of these while Start is held: Start + d-pad sets the telemetry level)
- *   A:              See A + Dpad
- *   X:              Flower plower DOWN while held, UP when released. It goes UP at Start
- *   B:              Choose which shooter setting d-pad up/down changes: speed, then P, I, F,
- *                   then speed again, a step a press. Ignored while Start is held
- *   Y:              Warm up the shooter (press to turn on or off): runs it at the target speed
- *                   with the gates closed, so a shot starts already up to speed. Ignored while
- *                   the right trigger or Start is held (Start + Y toggles the alliance)
+ *   Left Bumper:          Reverse intake
+ *   Right Bumper:         Intake
+ *   Right Trigger:        Shoot (hold)
+ *   X:                    Lower flower plower (hold)
+ *   Y:                    Warm up the shooter
+ *
+ * Tuning Controls for Gamepad 2 (BUTTONS):
+ *   B:                    Cycle through which shooter setting d-pad up/down changes: rpm, P, I, F
+ *   Dpad Up/Down:         Tune shooter setting chosen with B
+ *   Dpad Right/Left:      Tune intake power
+ *   A + Dpad Up/Down:     Tune nectar shooter gate position
+ *   A + Dpad Right/Left:  Tune pollen shooter gate position
+ *   LT + Dpad Up/Down:    Tune flower plower #1 position
+ *   LT + Dpad Right/Left: Tune flower plower #2 position
  *
  * Either gamepad:
- *   Start + Y:      Toggle alliance (Red / Blue): hold Start, then press Y. Can be done during
- *                   INIT. Starts on the alliance chosen in EB Auton, or Red if EB Auton
- *                   hasn't run
- *   Start + Dpad Left:  Telemetry at INFO (the default)
- *   Start + Dpad Right: Telemetry at DEBUG (adds per-tag, motor power, and joystick lines)
- *   Start + A and Start + B are left alone: the Driver Station uses them to assign gamepads.
- *
- * Poses are in field coordinates. After EB Auton, odometry picks up from where the auton left the
- * robot; otherwise it starts at the UpCell routes' start pose (x 58.7, y 9, heading 270°, flush
- * against the south wall), so place the robot there before INIT.
+ *   Start + Y:            Toggle alliance. Can be done during INIT.
+ *   Start + Dpad Left:    Set telemetry log level to INFO
+ *   Start + Dpad Right:   Set telemetry log level to DEBUG
  *
  * Hardware names expected in the robot configuration:
  *   Required:

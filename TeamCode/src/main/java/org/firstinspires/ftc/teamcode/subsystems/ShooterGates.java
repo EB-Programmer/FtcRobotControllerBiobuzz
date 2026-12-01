@@ -23,6 +23,10 @@ public class ShooterGates {
     private static final double NECTAR_CLOSED = 0.455;
     private static final double NECTAR_OPEN = 0.42;
 
+    // Tuning moves a gate's servo this much a press, and telemetry shows its position to match
+    private static final double TUNING_STEP = 0.001;
+    private static final int TUNING_DECIMALS = 3;
+
     // The gate in front of each shooter (see ShooterMount)
     public final Gate pollen;
     public final Gate nectar;
@@ -95,7 +99,7 @@ public class ShooterGates {
 
         /** Where the servo was sent, for telemetry; see ServoTuning.describe(). */
         public String describeServo() {
-            return ServoTuning.describe(servo);
+            return ServoTuning.describe(servo, TUNING_DECIMALS);
         }
 
         /**
@@ -104,7 +108,7 @@ public class ShooterGates {
          * gate next opens or closes.
          */
         public void nudgeServo(boolean upPressed, boolean downPressed) {
-            ServoTuning.nudge(servo, upPressed, downPressed);
+            ServoTuning.nudge(servo, TUNING_STEP, upPressed, downPressed);
         }
 
         public void open() {

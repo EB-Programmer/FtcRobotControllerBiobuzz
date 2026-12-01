@@ -15,6 +15,9 @@ public class FlowerPlower {
     private static final double SERVO1_DOWN = 0.06;
     private static final double SERVO2_UP = 0.11;
     private static final double SERVO2_DOWN = 0.55;
+    // Tuning moves a servo this much a press, and telemetry shows its position to match
+    private static final double TUNING_STEP = 0.01;
+    private static final int TUNING_DECIMALS = 2;
 
     private final Servo servo1;
     private final Servo servo2;
@@ -50,22 +53,22 @@ public class FlowerPlower {
      * constants. It stays there until the next up() or down().
      */
     public void nudgeServo1(boolean upPressed, boolean downPressed) {
-        ServoTuning.nudge(servo1, upPressed, downPressed);
+        ServoTuning.nudge(servo1, TUNING_STEP, upPressed, downPressed);
     }
 
     /** Moves flowerPlower2 a step, the same way as nudgeServo1(). */
     public void nudgeServo2(boolean upPressed, boolean downPressed) {
-        ServoTuning.nudge(servo2, upPressed, downPressed);
+        ServoTuning.nudge(servo2, TUNING_STEP, upPressed, downPressed);
     }
 
     /**
      * Which way it was last moved and where each servo was sent, for telemetry, e.g.
-     * "up: 1 at 0.500, 2 at 0.120".
+     * "up: 1 at 0.50, 2 at 0.12".
      */
     public String describe() {
         return (state == null ? "not moved yet" : state)
-                + ": 1 at " + ServoTuning.describe(servo1)
-                + ", 2 at " + ServoTuning.describe(servo2);
+                + ": 1 at " + ServoTuning.describe(servo1, TUNING_DECIMALS)
+                + ", 2 at " + ServoTuning.describe(servo2, TUNING_DECIMALS);
     }
 
     /** Which servos were found, for the init screen. */
