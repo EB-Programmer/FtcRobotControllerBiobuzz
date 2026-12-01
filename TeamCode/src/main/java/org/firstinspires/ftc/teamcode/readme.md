@@ -44,7 +44,7 @@ Robot code for BIOBUZZ. Driving and autonomous paths use [Pedro Pathing](https:/
 | `shooterGatePollen`, `shooterGateNectar` | shooter gate servos, one in front of each shooter | no -- a missing gate is skipped; a gate whose positions in `ShooterGates` aren't set never moves |
 | `intake` | intake motor | no -- intake controls and route intake actions do nothing without it |
 | `indicatorLight1`, `indicatorLight2` | RGB indicator lights, configured as servos | no -- each is green while tags aiming can use are in view, otherwise off; a missing one is skipped |
-| `flowerPlower1`, `flowerPlower2` | flower plower servos, moving one appendage | no -- only looked up for the init screen; nothing moves them yet |
+| `flowerPlower1`, `flowerPlower2` | flower plower servos, both turning one horizontal bar | no -- goes UP at Start in auton and teleop; in teleop, gamepad 2 X holds it DOWN, and left trigger + d-pad nudges each servo for tuning |
 
 ## Limelight pipeline settings
 

@@ -188,6 +188,7 @@ public class BiobuzzAuton extends LinearOpMode {
         Pose startPose = pathSequence.get(0).getPose(0);
         follower.setPose(startPose);
         hiveAim.forgetPose();
+        hardware.flowerPlower.up();
         follower.holdPoint(startPose);
         String startResult = runActions("start", startPose, () -> route.atStart(routeActions));
         if (!startResult.isEmpty()) {

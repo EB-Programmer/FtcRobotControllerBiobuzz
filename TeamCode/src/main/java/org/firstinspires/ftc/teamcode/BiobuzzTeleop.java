@@ -13,7 +13,6 @@ import org.firstinspires.ftc.teamcode.subsystems.HiveAim;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.RobotHardware;
 import org.firstinspires.ftc.teamcode.subsystems.Shooter;
-import org.firstinspires.ftc.teamcode.subsystems.ShooterGates;
 import org.firstinspires.ftc.teamcode.subsystems.ShooterMount;
 import org.firstinspires.ftc.teamcode.util.FollowerTelemetry;
 import org.firstinspires.ftc.teamcode.util.LogLevel;
@@ -53,13 +52,18 @@ import java.util.Locale;
  *                   press, the default), or the speed control's P, I or F, for tuning them
  *   Dpad Right/Left: Increase / decrease the intake's power (0.05 a press), both directions,
  *                   taking effect at once if it's running
- *   A + Dpad:       Hold A to have the d-pad move the gate servos instead, 0.01 a press, for
+ *   A + Dpad:       Hold A to have the d-pad move the gate servos instead, 0.001 a press, for
  *                   finding the values to put in ShooterGates: right/left moves the pollen
  *                   gate, up/down the nectar gate. A servo not yet sent a position goes to the
  *                   middle (0.5) first. The "Gate Servos" telemetry line shows where each was
  *                   sent
+ *   Left Trigger + Dpad: Hold the left trigger to have the d-pad move the flower plower's
+ *                   servos instead, one at a time, the same way: up/down moves flowerPlower1,
+ *                   right/left flowerPlower2. The "Flower Plower" telemetry line shows where each
+ *                   was sent; a nudged servo stays there until X is next pressed or released
  *   (The d-pad does none of these while Start is held: Start + d-pad sets the telemetry level)
  *   A:              See A + Dpad
+ *   X:              Flower plower DOWN while held, UP when released. It goes UP at Start
  *   B:              Choose which shooter setting d-pad up/down changes: speed, then P, I, F,
  *                   then speed again, a step a press. Ignored while Start is held
  *   Y:              Warm up the shooter (press to turn on or off): runs it at the target speed
@@ -90,7 +94,7 @@ import java.util.Locale;
  *     intake                           Intake motor
  *     limelight                        Limelight 3A camera
  *     indicatorLight1, indicatorLight2 Indicator lights, configured as servos
- *     flowerPlower1, flowerPlower2     Flower plower servos (looked up only, not moved yet)
+ *     flowerPlower1, flowerPlower2     Flower plower servos, both turning one bar
  *
  */
 
@@ -116,6 +120,7 @@ public class BiobuzzTeleop extends LinearOpMode {
     // Whether gamepad 2 Y has the shooter warming up, between shots
     private boolean warmingUp = false;
     private boolean warmUpButtonWasDown = false;
+    private boolean plowerButtonWasDown = false;
 
     private RobotHardware hardware;
     private Follower follower;
@@ -163,6 +168,7 @@ public class BiobuzzTeleop extends LinearOpMode {
         // once teleop drive is on, so one update() is needed before drive() calls it the first
         // time -- otherwise that first call hits a null pose and crashes
         follower.update();
+        hardware.flowerPlower.up();
 
         // run until the end of the match (driver presses STOP)
         while (opModeIsActive()) {
@@ -171,6 +177,7 @@ public class BiobuzzTeleop extends LinearOpMode {
             hardware.updateHiveAim(redAlliance, heldAimShooter());
             drive();
             useDpad();
+            runFlowerPlower();
             shoot();
             runIntake();
             updateTelemetry();
@@ -281,6 +288,20 @@ public class BiobuzzTeleop extends LinearOpMode {
     }
 
     /**
+     * Gamepad 2 X holds the flower plower DOWN; letting go brings it back UP. It only moves as X
+     * goes down or up, so a servo nudged for tuning stays put until then.
+     */
+    private void runFlowerPlower() {
+        boolean plowerButtonDown = gamepad2.x;
+        if (plowerButtonDown && !plowerButtonWasDown) {
+            hardware.flowerPlower.down();
+        } else if (!plowerButtonDown && plowerButtonWasDown) {
+            hardware.flowerPlower.up();
+        }
+        plowerButtonWasDown = plowerButtonDown;
+    }
+
+    /**
      * The right trigger shoots while held (see ShotControl), and Y warms the shooter up between
      * shots. B chooses the shooter setting the d-pad tunes (see useDpad()).
      */
@@ -317,7 +338,8 @@ public class BiobuzzTeleop extends LinearOpMode {
 
     /**
      * Gamepad 2's d-pad: up/down tunes the shooter setting chosen with B and right/left the
-     * intake's power, or, while A is held, they move the gate servos instead. Each press is read
+     * intake's power, or they move the gate servos instead while A is held, and the flower
+     * plower's servos while the left trigger is held. Each press is read
      * here once, every pass, so a press made with Start held (Start + d-pad sets the telemetry
      * level) is used up rather than counted later.
      */
@@ -330,8 +352,13 @@ public class BiobuzzTeleop extends LinearOpMode {
             return;
         }
         if (gamepad2.a) {
-            moveGateServo(hardware.gates.pollen, rightPressed, leftPressed);
-            moveGateServo(hardware.gates.nectar, upPressed, downPressed);
+            hardware.gates.pollen.nudgeServo(rightPressed, leftPressed);
+            hardware.gates.nectar.nudgeServo(upPressed, downPressed);
+            return;
+        }
+        if (gamepad2.left_trigger > 0.5) {
+            hardware.flowerPlower.nudgeServo1(upPressed, downPressed);
+            hardware.flowerPlower.nudgeServo2(rightPressed, leftPressed);
             return;
         }
         if ((upPressed || downPressed) && shooter.isPresent()) {
@@ -341,20 +368,6 @@ public class BiobuzzTeleop extends LinearOpMode {
             intakePower = Utils.tuneConstant(intakePower, rightPressed, leftPressed, 0.05, 1.0);
             intake.setPower(intakePower);
         }
-    }
-
-    /**
-     * Nudges a gate servo 0.01, sending it to the middle (0.5) first if it hasn't been sent a
-     * position yet.
-     */
-    private void moveGateServo(ShooterGates.Gate gate, boolean upPressed, boolean downPressed) {
-        if (!(upPressed || downPressed)) {
-            return;
-        }
-        double position = gate.getServoPosition();
-        gate.moveServoTo(Double.isNaN(position)
-                ? 0.5
-                : Utils.tuneConstant(position, upPressed, downPressed, 0.01, 1.0));
     }
 
     /** Nudges the shooter setting chosen with B up or down a step. */
@@ -444,6 +457,8 @@ public class BiobuzzTeleop extends LinearOpMode {
         }
         telemetry.addData("Gate Servos", "pollen at %s, nectar at %s (gamepad 2 A + d-pad to move)",
                 hardware.gates.pollen.describeServo(), hardware.gates.nectar.describeServo());
+        telemetry.addData("Flower Plower", "%s (gamepad 2 hold X for down)",
+                hardware.flowerPlower.describe());
         addPoseTelemetry();
         addAimTelemetry();
 

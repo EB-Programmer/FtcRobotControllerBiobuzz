@@ -2,34 +2,76 @@ package org.firstinspires.ftc.teamcode.subsystems;
 
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.Servo;
-
-import java.util.ArrayList;
-import java.util.List;
+import org.firstinspires.ftc.teamcode.util.ServoTuning;
 
 /**
- * The flower plower's two servos, which move the one appendage together. Nothing moves them yet:
- * they're only looked up, and never sent a position, so the init screen can show whether they're
- * configured. They're optional hardware, like the rest of the servos.
+ * The flower plower's two servos, which both turn the one horizontal bar and so always move
+ * together, between UP and DOWN. Nothing moves them until up() or down() is first called, so
+ * they're left alone during INIT. They're optional hardware, like the rest of the servos.
  */
 public class FlowerPlower {
-    private static final String[] HARDWARE_NAMES = {"flowerPlower1", "flowerPlower2"};
+    // Servo positions, 0 to 1. The servos are mounted as mirror images, so each has its own pair.
+    private static final double SERVO1_UP = 0.5;
+    private static final double SERVO1_DOWN = 0.06;
+    private static final double SERVO2_UP = 0.11;
+    private static final double SERVO2_DOWN = 0.55;
 
-    private final List<Servo> servos = new ArrayList<>();
+    private final Servo servo1;
+    private final Servo servo2;
+    // "up" or "down" once moved there, for telemetry; null before the first move
+    private String state = null;
 
     public FlowerPlower(HardwareMap hardwareMap) {
-        for (String name : HARDWARE_NAMES) {
-            Servo servo = hardwareMap.tryGet(Servo.class, name);
-            if (servo != null) {
-                servos.add(servo);
-            }
+        servo1 = hardwareMap.tryGet(Servo.class, "flowerPlower1");
+        servo2 = hardwareMap.tryGet(Servo.class, "flowerPlower2");
+    }
+
+    public void up() {
+        moveTo(SERVO1_UP, SERVO2_UP);
+        state = "up";
+    }
+
+    public void down() {
+        moveTo(SERVO1_DOWN, SERVO2_DOWN);
+        state = "down";
+    }
+
+    private void moveTo(double servo1Position, double servo2Position) {
+        if (servo1 != null) {
+            servo1.setPosition(servo1Position);
         }
+        if (servo2 != null) {
+            servo2.setPosition(servo2Position);
+        }
+    }
+
+    /**
+     * Moves flowerPlower1 a step (see ServoTuning.nudge()), for finding the values to put in the
+     * constants. It stays there until the next up() or down().
+     */
+    public void nudgeServo1(boolean upPressed, boolean downPressed) {
+        ServoTuning.nudge(servo1, upPressed, downPressed);
+    }
+
+    /** Moves flowerPlower2 a step, the same way as nudgeServo1(). */
+    public void nudgeServo2(boolean upPressed, boolean downPressed) {
+        ServoTuning.nudge(servo2, upPressed, downPressed);
+    }
+
+    /**
+     * Which way it was last moved and where each servo was sent, for telemetry, e.g.
+     * "up: 1 at 0.500, 2 at 0.120".
+     */
+    public String describe() {
+        return (state == null ? "not moved yet" : state)
+                + ": 1 at " + ServoTuning.describe(servo1)
+                + ", 2 at " + ServoTuning.describe(servo2);
     }
 
     /** Which servos were found, for the init screen. */
     public String describeFound() {
-        String found = servos.isEmpty() ? "not found"
-                : servos.size() == HARDWARE_NAMES.length ? "found"
-                : servos.size() + " of " + HARDWARE_NAMES.length + " found";
-        return found + " -- not used yet";
+        int found = (servo1 != null ? 1 : 0) + (servo2 != null ? 1 : 0);
+        String status = found == 0 ? "not found" : found == 2 ? "found" : "1 of 2 found";
+        return status + " -- goes UP at Start";
     }
 }

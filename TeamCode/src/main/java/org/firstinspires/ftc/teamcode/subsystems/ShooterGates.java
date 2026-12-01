@@ -1,10 +1,9 @@
 package org.firstinspires.ftc.teamcode.subsystems;
 
 import com.qualcomm.robotcore.hardware.HardwareMap;
-import com.qualcomm.robotcore.hardware.PwmControl;
 import com.qualcomm.robotcore.hardware.Servo;
+import org.firstinspires.ftc.teamcode.util.ServoTuning;
 
-import java.util.Locale;
 
 /**
  * The two servos that gate balls into the shooter. Each gate is always either closed, which holds
@@ -19,10 +18,10 @@ public class ShooterGates {
     // pair, since two servos mounted as mirror images usually need different positions. NaN means
     // not measured yet: a gate doesn't move its servo toward a NaN position, so an unmeasured
     // value can't drive a gate into the frame.
-    private static final double POLLEN_CLOSED = Double.NaN;
-    private static final double POLLEN_OPEN = Double.NaN;
-    private static final double NECTAR_CLOSED = Double.NaN;
-    private static final double NECTAR_OPEN = Double.NaN;
+    private static final double POLLEN_CLOSED = 0.46;
+    private static final double POLLEN_OPEN = 0.52;
+    private static final double NECTAR_CLOSED = 0.455;
+    private static final double NECTAR_OPEN = 0.42;
 
     // The gate in front of each shooter (see ShooterMount)
     public final Gate pollen;
@@ -94,41 +93,18 @@ public class ShooterGates {
             return open ? openPosition : closedPosition;
         }
 
-        /**
-         * The position the servo was last told to go to, for telemetry, e.g. "0.50": servos don't
-         * report where they actually are. "no signal" when it isn't being sent a position, and
-         * "not found" without a servo.
-         */
+        /** Where the servo was sent, for telemetry; see ServoTuning.describe(). */
         public String describeServo() {
-            if (servo == null) {
-                return "not found";
-            }
-            double position = getServoPosition();
-            return Double.isNaN(position)
-                    ? "no signal" : String.format(Locale.US, "%.2f", position);
+            return ServoTuning.describe(servo);
         }
 
         /**
-         * The position the servo was last told to go to; NaN without a servo or while it isn't
-         * being sent a position.
+         * Moves the servo a step (see ServoTuning.nudge()), without changing the open and closed
+         * positions, for finding the values to put in the constants. It stays there until the
+         * gate next opens or closes.
          */
-        public double getServoPosition() {
-            if (servo == null
-                    || (servo instanceof PwmControl && !((PwmControl) servo).isPwmEnabled())) {
-                return Double.NaN;
-            }
-            return servo.getPosition();
-        }
-
-        /**
-         * Sends the servo straight to position, without changing the open and closed positions,
-         * for finding the values to put in the constants. It stays there until the gate next
-         * opens or closes.
-         */
-        public void moveServoTo(double position) {
-            if (servo != null) {
-                servo.setPosition(position);
-            }
+        public void nudgeServo(boolean upPressed, boolean downPressed) {
+            ServoTuning.nudge(servo, upPressed, downPressed);
         }
 
         public void open() {
