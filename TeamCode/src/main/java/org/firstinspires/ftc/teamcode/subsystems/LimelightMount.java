@@ -10,11 +10,11 @@ import org.firstinspires.ftc.robotcore.external.navigation.Position;
  * what it sees into positions relative to the robot's center and on the field. Update these
  * constants if the camera moves.
  *
- * The camera's height (13 in above the floor) isn't needed: the Limelight's 3D pose already
+ * The camera's height (14.5 in above the floor) isn't needed: the Limelight's 3D pose already
  * measures how far away each tag is, so nothing here works distance out from height.
  */
 final class LimelightMount {
-    static final double CAMERA_FORWARD_IN = -3.5;  // ahead of the robot's center (negative: behind)
+    static final double CAMERA_FORWARD_IN = -2.0;  // ahead of the robot's center (negative: behind)
     static final double CAMERA_LEFT_IN = 2.375;  // left of the robot's center (negative is right)
     static final double CAMERA_TILT_DEG = 45.0;  // upward from horizontal
     // Which way the camera faces, counterclockwise from the robot's front: 180 is backward, the

@@ -11,7 +11,7 @@ public class DownCell4Route extends Route {
             // The shooter stays off until 10 s in, then warms up if the wait is still going
             robot.waitForCellReady(23, 10);
             if (robot.autonSeconds() < 23) {
-                robot.shoot();
+                robot.shootWithIntake();
             }
             robot.stopShooter();
         }

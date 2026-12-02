@@ -10,6 +10,9 @@ import org.firstinspires.ftc.teamcode.util.ServoTuning;
  * they're left alone during INIT. They're optional hardware, like the rest of the servos.
  */
 public class FlowerPlower {
+    // Whether up() and down() move the servos. Off, they do nothing -- the servos aren't moved at
+    // Start or by the plow button, and are left unpowered -- and only the tuning nudges move them.
+    public static final boolean MOVES_ENABLED = false;
     // Servo positions, 0 to 1. The servos are mounted as mirror images, so each has its own pair.
     private static final double SERVO1_UP = 0.5;
     private static final double SERVO1_DOWN = 0.06;
@@ -30,11 +33,17 @@ public class FlowerPlower {
     }
 
     public void up() {
+        if (!MOVES_ENABLED) {
+            return;
+        }
         moveTo(SERVO1_UP, SERVO2_UP);
         state = "up";
     }
 
     public void down() {
+        if (!MOVES_ENABLED) {
+            return;
+        }
         moveTo(SERVO1_DOWN, SERVO2_DOWN);
         state = "down";
     }
@@ -66,7 +75,9 @@ public class FlowerPlower {
      * "up: 1 at 0.50, 2 at 0.12".
      */
     public String describe() {
-        return (state == null ? "not moved yet" : state)
+        String moved = !MOVES_ENABLED ? "up/down off"
+                : state == null ? "not moved yet" : state;
+        return moved
                 + ": 1 at " + ServoTuning.describe(servo1, TUNING_DECIMALS)
                 + ", 2 at " + ServoTuning.describe(servo2, TUNING_DECIMALS);
     }
@@ -75,6 +86,6 @@ public class FlowerPlower {
     public String describeFound() {
         int found = (servo1 != null ? 1 : 0) + (servo2 != null ? 1 : 0);
         String status = found == 0 ? "not found" : found == 2 ? "found" : "1 of 2 found";
-        return status + " -- goes UP at Start";
+        return status + (MOVES_ENABLED ? " -- goes UP at Start" : " -- up/down off, tuning only");
     }
 }

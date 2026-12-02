@@ -16,10 +16,10 @@ public class UpCell8TransitPath {
     private final Pose point2Start = poseFactory.of(59.75, 20, 265);
     private final Pose point2 = poseFactory.of(30, 8.8, 180);
     private final Pose point3Start = poseFactory.of(30, 8.8, 180);
-    private final Pose point3 = poseFactory.of(30, 8.3, 180);
-    private final Pose point4Start = poseFactory.of(30, 8.3, 180);
-    private final Pose point4 = poseFactory.of(10.5, 8.3, 180);
-    private final Pose point5Start = poseFactory.of(10.5, 8.3, 180);
+    private final Pose point3 = poseFactory.of(30, 7.8, 180);
+    private final Pose point4Start = poseFactory.of(30, 7.8, 180);
+    private final Pose point4 = poseFactory.of(10.5, 7.8, 180);
+    private final Pose point5Start = poseFactory.of(10.5, 7.8, 180);
     private final Pose point5 = poseFactory.of(12, 9.5, 180);
     private final Pose point6Start = poseFactory.of(12, 9.5, 180);
     private final Pose point6 = poseFactory.of(59.75, 20, 265);

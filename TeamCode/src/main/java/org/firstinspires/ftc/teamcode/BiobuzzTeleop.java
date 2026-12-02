@@ -9,6 +9,7 @@ import com.qualcomm.robotcore.hardware.Gamepad;
 import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.routes.UpCell8Path;
+import org.firstinspires.ftc.teamcode.subsystems.FlowerPlower;
 import org.firstinspires.ftc.teamcode.subsystems.HiveAim;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.RobotHardware;
@@ -37,18 +38,20 @@ import java.util.Locale;
  * Controls for Gamepad 2 (BUTTONS):
  *   Left Bumper:          Reverse intake
  *   Right Bumper:         Intake
- *   Right Trigger:        Shoot (hold)
- *   X:                    Lower flower plower (hold)
- *   Y:                    Warm up the shooter
+ *   Right Trigger:        Shoot pollen (hold)
+ *   Left Trigger:         Shoot nectar (hold). With both triggers held, the one pulled first shoots
+ *   X:                    Lower flower plower (hold), while FlowerPlower.MOVES_ENABLED is on
+ *   Y:                    Warm up the shooter, at the pollen speed
  *
  * Tuning Controls for Gamepad 2 (BUTTONS):
- *   B:                    Cycle through which shooter setting d-pad up/down changes: rpm, P, I, F
+ *   B:                    Cycle through which shooter setting d-pad up/down changes:
+ *                         pollen rpm, pollen F, nectar rpm, nectar F, P, I
  *   Dpad Up/Down:         Tune shooter setting chosen with B
  *   Dpad Right/Left:      Tune intake power
  *   A + Dpad Up/Down:     Tune nectar shooter gate position
  *   A + Dpad Right/Left:  Tune pollen shooter gate position
- *   LT + Dpad Up/Down:    Tune flower plower #1 position
- *   LT + Dpad Right/Left: Tune flower plower #2 position
+ *   RS + Dpad Up/Down:    Tune flower plower #1 position (RS: right stick pressed in, held)
+ *   RS + Dpad Right/Left: Tune flower plower #2 position
  *
  * Either gamepad:
  *   Start + Y:            Toggle alliance. Can be done during INIT.
@@ -76,20 +79,37 @@ public class BiobuzzTeleop extends LinearOpMode {
     private static final double DRIVE_HIGH_POWER = 1.0;
     private static final double DRIVE_LOW_POWER = 0.4;
 
-    // Static so a value tuned with the d-pad carries over to the next run, until the robot
-    // app restarts
-    private static double shooterRpm = 3850;
-    // The shooter's speed control coefficients, tuned with the d-pad. Static like shooterRpm;
-    // tuned values only last until the robot app restarts, so copy them into Shooter.VELOCITY_PIDF.
+    // Each shooter's target speed. Static so a value tuned with the d-pad carries over to the next
+    // run, until the robot app restarts.
+    private static double pollenRpm = 3700;
+    private static double nectarRpm = 3850;
+    // The shooter's speed control coefficients, tuned with the d-pad: P, I and D shared by both
+    // shooters, which spin the same motors, and F for pollen; nectar has its own F. Static like
+    // pollenRpm; tuned values only last until the robot app restarts, so copy them into
+    // Shooter.VELOCITY_PIDF and Shooter.NECTAR_F.
     private static final PIDFCoefficients shooterPidf =
             new PIDFCoefficients(Shooter.VELOCITY_PIDF);
-    // The intake's power, tuned with the d-pad. Static like shooterRpm; auton always uses
+    private static double nectarF = Shooter.NECTAR_F;
+    // The intake's power, tuned with the d-pad. Static like pollenRpm; auton always uses
     // Intake.DEFAULT_POWER, so copy a tuned value there.
     private static double intakePower = Intake.DEFAULT_POWER;
 
     /** The shooter settings d-pad up/down can change, in the order B steps through them. */
-    private enum ShooterSetting { SPEED, P, I, F }
-    private ShooterSetting shooterSetting = ShooterSetting.SPEED;
+    private enum ShooterSetting {
+        POLLEN_RPM("pollen RPM"), POLLEN_F("pollen F"), NECTAR_RPM("nectar RPM"),
+        NECTAR_F("nectar F"), P("P"), I("I");
+
+        final String label;
+
+        ShooterSetting(String label) {
+            this.label = label;
+        }
+    }
+    private ShooterSetting shooterSetting = ShooterSetting.POLLEN_RPM;
+    // The shooter whose trigger is shooting, or null while neither is
+    private ShooterMount triggerShooter = null;
+    // The shooter whose F the motors have, so it's only sent when it changes
+    private ShooterMount pidfShooter = ShooterMount.POLLEN;
     // Whether gamepad 2 Y has the shooter warming up, between shots
     private boolean warmingUp = false;
     private boolean warmUpButtonWasDown = false;
@@ -275,8 +295,11 @@ public class BiobuzzTeleop extends LinearOpMode {
     }
 
     /**
-     * The right trigger shoots while held (see ShotControl), and Y warms the shooter up between
-     * shots. B chooses the shooter setting the d-pad tunes (see useDpad()).
+     * The right trigger shoots pollen while held and the left trigger nectar (see ShotControl):
+     * each at its own speed and F, opening just its own gate. With both held, the one pulled first
+     * keeps shooting; letting it go stops the shot, and the other starts a new one. Y warms the
+     * shooter up between shots, at the pollen speed. B chooses the shooter setting the d-pad tunes
+     * (see useDpad()).
      */
     private void shoot() {
         // Read every pass, so a press made with Start held is used up rather than counted later
@@ -293,17 +316,33 @@ public class BiobuzzTeleop extends LinearOpMode {
             ShooterSetting[] settings = ShooterSetting.values();
             shooterSetting = settings[(shooterSetting.ordinal() + 1) % settings.length];
         }
-        if (gamepad2.right_trigger > 0.25) {
+        boolean pollenTrigger = gamepad2.right_trigger > 0.25;
+        boolean nectarTrigger = gamepad2.left_trigger > 0.25;
+        ShooterMount wanted = triggerShooter == ShooterMount.POLLEN && pollenTrigger
+                ? ShooterMount.POLLEN
+                : triggerShooter == ShooterMount.NECTAR && nectarTrigger ? ShooterMount.NECTAR
+                : pollenTrigger ? ShooterMount.POLLEN
+                : nectarTrigger ? ShooterMount.NECTAR
+                : null;
+        if (wanted != triggerShooter) {
+            // A trigger let go, or the other one taking over, ends the shot; a new one starts
+            // fresh, with its own gate
+            hardware.shotControl.stop();
+            triggerShooter = wanted;
+        }
+        if (wanted != null) {
             // Shooting ends warm-up, so letting go of the trigger stops the shooter
             warmingUp = false;
-            hardware.shotControl.update(true, shooterRpm);
+            usePidfFor(wanted);
+            hardware.shotControl.update(true, rpmFor(wanted), wanted);
             return;
         }
         if (warmUpPressed) {
             warmingUp = !warmingUp;
         }
         if (warmingUp) {
-            hardware.shotControl.warmUp(shooterRpm);
+            usePidfFor(ShooterMount.POLLEN);
+            hardware.shotControl.warmUp(pollenRpm);
         } else {
             hardware.shotControl.stop();
         }
@@ -312,7 +351,7 @@ public class BiobuzzTeleop extends LinearOpMode {
     /**
      * Gamepad 2's d-pad: up/down tunes the shooter setting chosen with B and right/left the
      * intake's power, or they move the gate servos instead while A is held, and the flower
-     * plower's servos while the left trigger is held. Each press is read
+     * plower's servos while the right stick is held pressed in. Each press is read
      * here once, every pass, so a press made with Start held (Start + d-pad sets the telemetry
      * level) is used up rather than counted later.
      */
@@ -329,7 +368,7 @@ public class BiobuzzTeleop extends LinearOpMode {
             hardware.gates.nectar.nudgeServo(upPressed, downPressed);
             return;
         }
-        if (gamepad2.left_trigger > 0.5) {
+        if (gamepad2.right_stick_button) {
             hardware.flowerPlower.nudgeServo1(upPressed, downPressed);
             hardware.flowerPlower.nudgeServo2(rightPressed, leftPressed);
             return;
@@ -346,21 +385,46 @@ public class BiobuzzTeleop extends LinearOpMode {
     /** Nudges the shooter setting chosen with B up or down a step. */
     private void tuneShooterSetting(boolean upPressed, boolean downPressed) {
         switch (shooterSetting) {
-            case SPEED:
-                shooterRpm = Utils.tuneConstant(
-                        shooterRpm, upPressed, downPressed, 50, Shooter.MAX_RPM);
+            case POLLEN_RPM:
+                pollenRpm = Utils.tuneConstant(
+                        pollenRpm, upPressed, downPressed, 50, Shooter.MAX_RPM);
                 return;
+            case NECTAR_RPM:
+                nectarRpm = Utils.tuneConstant(
+                        nectarRpm, upPressed, downPressed, 50, Shooter.MAX_RPM);
+                return;
+            case POLLEN_F:
+                shooterPidf.f = Utils.tuneConstant(shooterPidf.f, upPressed, downPressed, 0.1, 50);
+                break;
+            case NECTAR_F:
+                nectarF = Utils.tuneConstant(nectarF, upPressed, downPressed, 0.1, 50);
+                break;
             case P:
                 shooterPidf.p = Utils.tuneConstant(shooterPidf.p, upPressed, downPressed, 5, 200);
                 break;
             case I:
                 shooterPidf.i = Utils.tuneConstant(shooterPidf.i, upPressed, downPressed, 0.05, 5);
                 break;
-            case F:
-                shooterPidf.f = Utils.tuneConstant(shooterPidf.f, upPressed, downPressed, 0.1, 50);
-                break;
         }
-        shooter.setVelocityPidf(shooterPidf);
+        sendPidf();
+    }
+
+    private double rpmFor(ShooterMount which) {
+        return which == ShooterMount.NECTAR ? nectarRpm : pollenRpm;
+    }
+
+    /** Gives the motors which shooter's F, with the shared P, I and D, if they don't have it. */
+    private void usePidfFor(ShooterMount which) {
+        if (which != pidfShooter) {
+            pidfShooter = which;
+            sendPidf();
+        }
+    }
+
+    /** Sends the motors the PIDF for pidfShooter, after it or a tuned value changes. */
+    private void sendPidf() {
+        shooter.setVelocityPidf(new PIDFCoefficients(shooterPidf.p, shooterPidf.i, shooterPidf.d,
+                pidfShooter == ShooterMount.NECTAR ? nectarF : shooterPidf.f));
     }
 
     /**
@@ -411,17 +475,19 @@ public class BiobuzzTeleop extends LinearOpMode {
             telemetry.addData("Intake", "not found -- intake controls disabled");
         }
         if (shooter.isPresent()) {
-            telemetry.addData("Shooter Target RPM", "%.0f", shooterRpm);
+            telemetry.addData("Shooter Target RPM", "pollen %.0f, nectar %.0f",
+                    pollenRpm, nectarRpm);
             telemetry.addData("Shooter Warm-up", warmingUp
                     ? "on (gamepad 2 Y to stop)"
                     : "off (gamepad 2 Y to start)");
             telemetry.addData("Shooter RPM", shooter.describeRpm());
-            telemetry.addData("Shooter PIDF", "P %.2f  I %.3f  F %.2f",
-                    shooterPidf.p, shooterPidf.i, shooterPidf.f);
+            telemetry.addData("Shooter PIDF", "P %.2f  I %.3f  F pollen %.2f, nectar %.2f",
+                    shooterPidf.p, shooterPidf.i, shooterPidf.f, nectarF);
             telemetry.addData("Shooter D-pad", "%s (gamepad 2 B to change)",
-                    shooterSetting == ShooterSetting.SPEED ? "speed" : shooterSetting.name());
+                    shooterSetting.label);
             telemetry.addData("Shooter Spin-up", hardware.shotControl.describeSpinUp());
-            if (shooterSetting == ShooterSetting.F && shooter.getRpm() > 0) {
+            if ((shooterSetting == ShooterSetting.POLLEN_F
+                    || shooterSetting == ShooterSetting.NECTAR_F) && shooter.getRpm() > 0) {
                 telemetry.addData("Shooter F at this speed", "%.2f (right only at full power)",
                         Shooter.fullPowerF(shooter.getRpm()));
             }
@@ -430,8 +496,8 @@ public class BiobuzzTeleop extends LinearOpMode {
         }
         telemetry.addData("Gate Servos", "pollen at %s, nectar at %s (gamepad 2 A + d-pad to move)",
                 hardware.gates.pollen.describeServo(), hardware.gates.nectar.describeServo());
-        telemetry.addData("Flower Plower", "%s (gamepad 2 hold X for down)",
-                hardware.flowerPlower.describe());
+        telemetry.addData("Flower Plower", "%s%s", hardware.flowerPlower.describe(),
+                FlowerPlower.MOVES_ENABLED ? " (gamepad 2 hold X for down)" : "");
         addPoseTelemetry();
         addAimTelemetry();
 

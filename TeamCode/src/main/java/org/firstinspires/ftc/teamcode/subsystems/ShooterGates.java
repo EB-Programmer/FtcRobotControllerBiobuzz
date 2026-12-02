@@ -18,9 +18,9 @@ public class ShooterGates {
     // pair, since two servos mounted as mirror images usually need different positions. NaN means
     // not measured yet: a gate doesn't move its servo toward a NaN position, so an unmeasured
     // value can't drive a gate into the frame.
-    private static final double POLLEN_CLOSED = 0.46;
-    private static final double POLLEN_OPEN = 0.52;
-    private static final double NECTAR_CLOSED = 0.455;
+    private static final double POLLEN_CLOSED = 0.485;
+    private static final double POLLEN_OPEN = 0.54;
+    private static final double NECTAR_CLOSED = 0.46; //0.455;
     private static final double NECTAR_OPEN = 0.42;
 
     // Tuning moves a gate's servo this much a press, and telemetry shows its position to match
@@ -37,19 +37,9 @@ public class ShooterGates {
         nectar = new Gate(hardwareMap, "shooterGateNectar", NECTAR_CLOSED, NECTAR_OPEN);
     }
 
-    public void openAll() {
-        pollen.open();
-        nectar.open();
-    }
-
     public void closeAll() {
         pollen.close();
         nectar.close();
-    }
-
-    /** Whether the gates are open; they open and close together (see ShotControl). */
-    public boolean isOpen() {
-        return pollen.isOpen() || nectar.isOpen();
     }
 
     /** Which gates were found and whether they can move, for the init screen. */

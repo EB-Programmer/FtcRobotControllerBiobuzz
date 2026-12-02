@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.routes;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import org.firstinspires.ftc.teamcode.subsystems.HiveAim;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.ShooterMount;
 import org.firstinspires.ftc.teamcode.subsystems.ShotControl;
 
 import java.util.ArrayList;
@@ -28,11 +29,14 @@ public class RouteActions {
     // Holding position turns the robot gently, so it can stop short of the heading: this close
     // also counts, once it has stopped turning
     private static final double HEADING_NEAR_DEG = 5.0;
-    // Shooter speed for shoot()
-    private static final double SHOOT_RPM = 3850;
-    // How long each of shoot()'s two bursts keeps the gates open
+    // Shooter speed for shoot(), which fires only the pollen shooter
+    private static final double SHOOT_RPM = 3700;
+    // How long each of shoot()'s two bursts lasts once the pollen gate first opens
     private static final long SHOOT_BURST_MILLIS = 2000;
-    // About how long shoot()'s jostle and the gates reopening take between its bursts
+    // Whether shoot() jostles between its bursts; without, the shot runs straight through both,
+    // with the shooter running
+    private static final boolean SHOOT_JOSTLE = false;
+    // About how long shoot()'s jostle and the gate reopening take between its bursts
     private static final double SHOOT_JOSTLE_SECONDS = 0.5;
     // shoot() stops here on the auton clock, wherever it's got to
     private static final double SHOOT_CUTOFF_SECONDS = 26;
@@ -48,6 +52,10 @@ public class RouteActions {
     private final ShotControl shotControl;
     private final Runnable jostleDrive;
     private final List<String> notes = new ArrayList<>();
+    // How long shootWithIntake() waits, after the gate first opens, before starting the intake
+    private static final double SHOT_INTAKE_DELAY_SECONDS = 1.5;
+    // Whether the shot under way runs the intake (see shootWithIntake())
+    private boolean intakeWhileShooting = false;
     // The route switchToRoute() asked to carry on with, until BiobuzzAuton takes it
     private Route routeSwitch = null;
 
@@ -105,26 +113,49 @@ public class RouteActions {
     }
 
     /**
-     * Shoots in two bursts, holding position meanwhile, with a jostle in between to shake loose
-     * any balls stuck on the way to the shooter:
+     * Shoots the pollen shooter in two bursts, holding position meanwhile, with a jostle in
+     * between to shake loose any balls stuck on the way to the shooter; the nectar gate stays
+     * closed throughout:
      * <ol>
-     *   <li>runs the shooter at SHOOT_RPM, opens both gates once it's up to speed (see
-     *       ShotControl), and keeps them open SHOOT_BURST_MILLIS;</li>
-     *   <li>stops the shooter and closes the gates, and jostles (see jostle());</li>
-     *   <li>starts the shooter again -- still close to speed, so the gates reopen soon after --
+     *   <li>runs the shooter at SHOOT_RPM, opens the pollen gate once it's up to speed, and
+     *       shoots for SHOOT_BURST_MILLIS, the gate cycling open and closed meanwhile (see
+     *       ShotControl);</li>
+     *   <li>stops the shooter and closes the gate, and jostles (see jostle());</li>
+     *   <li>starts the shooter again -- still close to speed, so the gate reopens soon after --
      *       and shoots another SHOOT_BURST_MILLIS;</li>
-     *   <li>stops the shooter and closes the gates.</li>
+     *   <li>stops the shooter and closes the gate.</li>
      * </ol>
      * If, after the first burst, there isn't time before SHOOT_CUTOFF_SECONDS for the jostle and a
-     * full second burst, it skips the jostle and keeps the gates open until the cutoff instead,
+     * full second burst, it skips the jostle and keeps shooting until the cutoff instead,
      * so a late shot spends its time shooting. Stops early once the auton clock reaches
      * SHOOT_CUTOFF_SECONDS, and returns right away if it's already past it. Being cut off, and
-     * gates opened by ShotControl's spin-up timeout rather than by the shooter's speed, are noted
+     * a gate opened by ShotControl's spin-up timeout rather than by the shooter's speed, are noted
      * in the end-of-run summary.
+     *
+     * With SHOOT_JOSTLE off, there's no stop or jostle between the bursts: the shot runs straight
+     * through both, with the shooter running and the gate cycling.
      */
     public void shoot() {
+        shoot(false);
+    }
+
+    /**
+     * shoot(), also running the intake to feed balls to the shooter: it starts once the gate has
+     * been open SHOT_INTAKE_DELAY_SECONDS -- counted from when it first opened -- and keeps
+     * running through the rest of the shot, then it's turned off.
+     */
+    public void shootWithIntake() {
+        shoot(true);
+    }
+
+    private void shoot(boolean withIntake) {
+        intakeWhileShooting = withIntake;
         try {
             if (!shootBurst("shoot 1")) {
+                return;
+            }
+            if (!SHOOT_JOSTLE) {
+                shootBurst("shoot 2");
                 return;
             }
             double secondsLeft = SHOOT_CUTOFF_SECONDS - autonTimer.seconds();
@@ -133,8 +164,9 @@ public class RouteActions {
                         "no time to jostle: kept shooting to the %.0fs cutoff",
                         SHOOT_CUTOFF_SECONDS));
                 while (canKeepShooting()) {
-                    shotControl.update(true, SHOOT_RPM);
-                    holdLoop.run("shoot 1: gates open, until the cutoff");
+                    shotControl.update(true, SHOOT_RPM, ShooterMount.POLLEN);
+                    startShotIntakeIfDue();
+                    holdLoop.run("shoot 1: shooting until the cutoff");
                 }
                 return;
             }
@@ -146,34 +178,47 @@ public class RouteActions {
             shootBurst("shoot 2");
         } finally {
             shotControl.stop();
+            if (intakeWhileShooting) {
+                intake.set(Intake.State.OFF);
+            }
+            intakeWhileShooting = false;
         }
     }
 
     /**
-     * One burst of shoot(): spins up, opens the gates, and keeps them open SHOOT_BURST_MILLIS.
+     * One burst of shoot(): spins up until the pollen gate opens, then shoots SHOOT_BURST_MILLIS.
      * Returns whether it ran its full time, rather than being cut off or stopped.
      */
     private boolean shootBurst(String name) {
-        while (canKeepShooting() && !shotControl.isGateOpen()) {
-            shotControl.update(true, SHOOT_RPM);
+        while (canKeepShooting() && !shotControl.hasOpened()) {
+            shotControl.update(true, SHOOT_RPM, ShooterMount.POLLEN);
             holdLoop.run(String.format(Locale.US, "%s: spinning up, %.1fs",
                     name, shotControl.secondsShooting()));
         }
-        if (shotControl.isGateOpen() && shotControl.openedOnTimeout()) {
-            notes.add(name + ": gates opened on spin-up timeout, not shooter speed");
+        if (shotControl.hasOpened() && shotControl.openedOnTimeout()) {
+            notes.add(name + ": gate opened on spin-up timeout, not shooter speed");
         }
         ElapsedTime timer = new ElapsedTime();
         while (canKeepShooting() && timer.milliseconds() < SHOOT_BURST_MILLIS) {
-            shotControl.update(true, SHOOT_RPM);
-            holdLoop.run(name + ": gates open");
+            shotControl.update(true, SHOOT_RPM, ShooterMount.POLLEN);
+            startShotIntakeIfDue();
+            holdLoop.run(name + ": shooting");
         }
         boolean finished = timer.milliseconds() >= SHOOT_BURST_MILLIS;
         if (isActive.getAsBoolean() && !finished) {
             notes.add(String.format(Locale.US, "%s cut off at %.0fs%s", name,
                     SHOOT_CUTOFF_SECONDS,
-                    shotControl.isGateOpen() ? "" : " before the gates opened"));
+                    shotControl.hasOpened() ? "" : " before the gate opened"));
         }
         return finished;
+    }
+
+    /** For shootWithIntake(): starts the intake once the gate has been open long enough. */
+    private void startShotIntakeIfDue() {
+        if (intakeWhileShooting
+                && shotControl.secondsSinceOpened() >= SHOT_INTAKE_DELAY_SECONDS) {
+            intake.set(Intake.State.FORWARD);
+        }
     }
 
     /**

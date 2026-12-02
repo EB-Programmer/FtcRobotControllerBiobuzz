@@ -29,9 +29,12 @@ public class Shooter {
     // power that holds the speed: FULL_POWER_OUTPUT / the top speed at full power (see
     // fullPowerF()). P is the extra power per tick per second the shooter is below its target,
     // which sets how hard it pushes to get there. I slowly makes up any speed still missing.
-    // Values tuned in EB Teleop get copied here; don't change this object, copy it.
+    // Values tuned in EB Teleop get copied here; don't change this object, copy it. Its F is for
+    // pollen shots, and every auton shot.
     public static final PIDFCoefficients VELOCITY_PIDF =
-            new PIDFCoefficients(200, 0, 0, 13.0);
+            new PIDFCoefficients(200, 0, 0, 12.8);
+    // The F for nectar shots in teleop, which use VELOCITY_PIDF's P, I and D
+    public static final double NECTAR_F = 13.0;
 
     private final List<DcMotorEx> motors = new ArrayList<>();
     // The names of the motors not found, e.g. "shooter2", for the init screen; "" with both found
